@@ -1,0 +1,34 @@
+#!/usr/bin/expect -f
+
+set timeout 600
+
+spawn npx eas-cli build --platform ios --profile production --no-wait
+
+expect {
+    "Generate a new Apple Distribution Certificate?" {
+        send "y\r"
+        exp_continue
+    }
+    "Generate a new Apple Provisioning Profile?" {
+        send "y\r"
+        exp_continue
+    }
+    "Would you like to" {
+        send "y\r"
+        exp_continue
+    }
+    "Which build profile" {
+        send "\r"
+        exp_continue
+    }
+    "Press any key" {
+        send "\r"
+        exp_continue
+    }
+    "log in to your Apple Developer account" {
+        send_user "\n\nApple Developer login required - please provide credentials\n"
+    }
+    eof {
+        wait
+    }
+}
