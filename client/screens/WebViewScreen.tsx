@@ -1,9 +1,10 @@
-import React, { useState, useRef, useCallback } from "react";
-import { View, StyleSheet, ActivityIndicator, Pressable, BackHandler, Platform } from "react-native";
-import { WebView } from "react-native-webview";
+import React, { useState, useRef, useCallback, useEffect } from "react";
+import { View, StyleSheet, ActivityIndicator, BackHandler, Platform, Linking } from "react-native";
+import { WebView, WebViewMessageEvent } from "react-native-webview";
 import { useFocusEffect } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
 import * as SplashScreen from "expo-splash-screen";
+import * as Location from "expo-location";
 
 import { ThemedText } from "@/components/ThemedText";
 import { Button } from "@/components/Button";
@@ -11,10 +12,90 @@ import { Spacing } from "@/constants/theme";
 
 const WEBSITE_URL = "https://salaa.net/";
 
+const GEOLOCATION_OVERRIDE_SCRIPT = `
+(function() {
+  if (window.__geoLocationInjected) return;
+  window.__geoLocationInjected = true;
+  
+  const originalGetCurrentPosition = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+  const originalWatchPosition = navigator.geolocation.watchPosition.bind(navigator.geolocation);
+  
+  window.__geoCallbacks = {};
+  window.__geoWatchCallbacks = {};
+  let callbackId = 0;
+  let watchId = 0;
+  
+  navigator.geolocation.getCurrentPosition = function(success, error, options) {
+    const id = callbackId++;
+    window.__geoCallbacks[id] = { success, error };
+    window.ReactNativeWebView.postMessage(JSON.stringify({
+      type: 'getCurrentPosition',
+      id: id,
+      options: options
+    }));
+  };
+  
+  navigator.geolocation.watchPosition = function(success, error, options) {
+    const id = watchId++;
+    window.__geoWatchCallbacks[id] = { success, error };
+    window.ReactNativeWebView.postMessage(JSON.stringify({
+      type: 'watchPosition',
+      id: id,
+      options: options
+    }));
+    return id;
+  };
+  
+  navigator.geolocation.clearWatch = function(id) {
+    delete window.__geoWatchCallbacks[id];
+    window.ReactNativeWebView.postMessage(JSON.stringify({
+      type: 'clearWatch',
+      id: id
+    }));
+  };
+  
+  window.__receiveLocation = function(id, type, coords, error) {
+    const callbacks = type === 'watch' ? window.__geoWatchCallbacks : window.__geoCallbacks;
+    const callback = callbacks[id];
+    if (!callback) return;
+    
+    if (error) {
+      if (callback.error) {
+        callback.error({
+          code: error.code || 1,
+          message: error.message || 'Location error'
+        });
+      }
+    } else {
+      callback.success({
+        coords: {
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          altitude: coords.altitude,
+          accuracy: coords.accuracy,
+          altitudeAccuracy: coords.altitudeAccuracy,
+          heading: coords.heading,
+          speed: coords.speed
+        },
+        timestamp: Date.now()
+      });
+    }
+    
+    if (type !== 'watch') {
+      delete callbacks[id];
+    }
+  };
+  
+  true;
+})();
+`;
+
 export default function WebViewScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
+  const [locationPermission, requestLocationPermission] = Location.useForegroundPermissions();
   const webViewRef = useRef<WebView>(null);
+  const watchPositionIntervals = useRef<{ [key: number]: NodeJS.Timeout }>({});
 
   const handleLoadEnd = useCallback(() => {
     setIsLoading(false);
@@ -36,6 +117,91 @@ export default function WebViewScreen() {
     setHasError(false);
     setIsLoading(true);
     webViewRef.current?.reload();
+  }, []);
+
+  const getLocation = useCallback(async () => {
+    try {
+      const location = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+      return {
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude,
+        altitude: location.coords.altitude,
+        accuracy: location.coords.accuracy,
+        altitudeAccuracy: location.coords.altitudeAccuracy,
+        heading: location.coords.heading,
+        speed: location.coords.speed,
+      };
+    } catch (error) {
+      throw error;
+    }
+  }, []);
+
+  const sendLocationToWebView = useCallback((id: number, type: string, coords: any, error?: any) => {
+    const script = error
+      ? `window.__receiveLocation(${id}, '${type}', null, ${JSON.stringify(error)}); true;`
+      : `window.__receiveLocation(${id}, '${type}', ${JSON.stringify(coords)}, null); true;`;
+    webViewRef.current?.injectJavaScript(script);
+  }, []);
+
+  const handleMessage = useCallback(async (event: WebViewMessageEvent) => {
+    try {
+      const data = JSON.parse(event.nativeEvent.data);
+      
+      if (data.type === 'getCurrentPosition') {
+        if (!locationPermission?.granted) {
+          const result = await requestLocationPermission();
+          if (!result.granted) {
+            sendLocationToWebView(data.id, 'current', null, { code: 1, message: 'Permission denied' });
+            return;
+          }
+        }
+        
+        try {
+          const coords = await getLocation();
+          sendLocationToWebView(data.id, 'current', coords);
+        } catch (error: any) {
+          sendLocationToWebView(data.id, 'current', null, { code: 2, message: error.message });
+        }
+      }
+      
+      if (data.type === 'watchPosition') {
+        if (!locationPermission?.granted) {
+          const result = await requestLocationPermission();
+          if (!result.granted) {
+            sendLocationToWebView(data.id, 'watch', null, { code: 1, message: 'Permission denied' });
+            return;
+          }
+        }
+        
+        const sendUpdate = async () => {
+          try {
+            const coords = await getLocation();
+            sendLocationToWebView(data.id, 'watch', coords);
+          } catch (error: any) {
+            sendLocationToWebView(data.id, 'watch', null, { code: 2, message: error.message });
+          }
+        };
+        
+        sendUpdate();
+        watchPositionIntervals.current[data.id] = setInterval(sendUpdate, 5000);
+      }
+      
+      if (data.type === 'clearWatch') {
+        if (watchPositionIntervals.current[data.id]) {
+          clearInterval(watchPositionIntervals.current[data.id]);
+          delete watchPositionIntervals.current[data.id];
+        }
+      }
+    } catch (error) {
+    }
+  }, [locationPermission, requestLocationPermission, getLocation, sendLocationToWebView]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(watchPositionIntervals.current).forEach(clearInterval);
+    };
   }, []);
 
   useFocusEffect(
@@ -78,6 +244,8 @@ export default function WebViewScreen() {
         onLoadEnd={handleLoadEnd}
         onError={handleError}
         onHttpError={handleError}
+        onMessage={handleMessage}
+        injectedJavaScript={GEOLOCATION_OVERRIDE_SCRIPT}
         javaScriptEnabled={true}
         domStorageEnabled={true}
         startInLoadingState={false}
@@ -86,10 +254,11 @@ export default function WebViewScreen() {
         allowsInlineMediaPlayback={true}
         mediaPlaybackRequiresUserAction={false}
         sharedCookiesEnabled={true}
+        geolocationEnabled={true}
       />
       {isLoading ? (
         <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="large" color="#2C3E50" />
+          <ActivityIndicator size="large" color="#22C55E" />
         </View>
       ) : null}
     </View>
@@ -131,6 +300,6 @@ const styles = StyleSheet.create({
   },
   retryButton: {
     paddingHorizontal: Spacing["3xl"],
-    backgroundColor: "#2C3E50",
+    backgroundColor: "#22C55E",
   },
 });
