@@ -1,0 +1,27 @@
+#!/usr/bin/expect -f
+
+set timeout 300
+
+spawn npx eas-cli build --platform android --profile preview
+
+expect {
+    "Generate a new Android Keystore?" {
+        send "y\r"
+        exp_continue
+    }
+    "Would you like to" {
+        send "y\r"
+        exp_continue
+    }
+    "Which build profile" {
+        send "\r"
+        exp_continue
+    }
+    "Press any key" {
+        send "\r"
+        exp_continue
+    }
+    eof {
+        wait
+    }
+}
