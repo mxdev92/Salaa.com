@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Salaa",
+    "name": "سلة",
     "slug": "salaa",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -10,15 +10,15 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "net.salaa.app"
+      "bundleIdentifier": "com.salaa.myapp"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF",
+        "backgroundColor": "#22C55E",
         "foregroundImage": "./assets/images/icon.png"
       },
       "edgeToEdgeEnabled": true,
-      "package": "net.salaa.app"
+      "package": "com.salaa.myapp"
     },
     "web": {
       "output": "single",
@@ -31,9 +31,9 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
+          "backgroundColor": "#22C55E",
           "dark": {
-            "backgroundColor": "#000000"
+            "backgroundColor": "#22C55E"
           }
         }
       ]
