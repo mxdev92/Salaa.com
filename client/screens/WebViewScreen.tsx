@@ -255,6 +255,17 @@ export default function WebViewScreen() {
         mediaPlaybackRequiresUserAction={false}
         sharedCookiesEnabled={true}
         geolocationEnabled={true}
+        javaScriptCanOpenWindowsAutomatically={true}
+        setSupportMultipleWindows={false}
+        thirdPartyCookiesEnabled={true}
+        mixedContentMode="always"
+        allowsFullscreenVideo={true}
+        allowFileAccess={true}
+        cacheEnabled={true}
+        incognito={false}
+        onShouldStartLoadWithRequest={(request) => {
+          return true;
+        }}
       />
       {isLoading ? (
         <View style={styles.loadingOverlay}>
