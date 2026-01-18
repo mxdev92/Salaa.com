@@ -91,31 +91,35 @@ const GEOLOCATION_OVERRIDE_SCRIPT = `
 `;
 
 export default function WebViewScreen() {
-  const [isLoading, setIsLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [locationPermission, requestLocationPermission] = Location.useForegroundPermissions();
   const webViewRef = useRef<WebView>(null);
   const watchPositionIntervals = useRef<{ [key: number]: NodeJS.Timeout }>({});
+  const hasLoadedOnce = useRef(false);
 
   const handleLoadEnd = useCallback(() => {
-    setIsLoading(false);
-    SplashScreen.hideAsync();
+    if (!hasLoadedOnce.current) {
+      hasLoadedOnce.current = true;
+      setInitialLoading(false);
+      SplashScreen.hideAsync();
+    }
   }, []);
 
   const handleLoadStart = useCallback(() => {
-    setIsLoading(true);
     setHasError(false);
   }, []);
 
   const handleError = useCallback(() => {
-    setIsLoading(false);
+    setInitialLoading(false);
     setHasError(true);
     SplashScreen.hideAsync();
   }, []);
 
   const handleRetry = useCallback(() => {
     setHasError(false);
-    setIsLoading(true);
+    hasLoadedOnce.current = false;
+    setInitialLoading(true);
     webViewRef.current?.reload();
   }, []);
 
@@ -267,7 +271,7 @@ export default function WebViewScreen() {
           return true;
         }}
       />
-      {isLoading ? (
+      {initialLoading ? (
         <View style={styles.loadingOverlay}>
           <ActivityIndicator size="large" color="#22C55E" />
         </View>
