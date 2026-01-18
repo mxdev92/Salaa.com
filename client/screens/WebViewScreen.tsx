@@ -1,7 +1,8 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
-import { View, StyleSheet, ActivityIndicator, BackHandler, Platform, Linking } from "react-native";
+import { View, StyleSheet, ActivityIndicator, BackHandler, Platform, Linking, StatusBar } from "react-native";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
 import { useFocusEffect } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import * as SplashScreen from "expo-splash-screen";
 import * as Location from "expo-location";
@@ -91,6 +92,7 @@ const GEOLOCATION_OVERRIDE_SCRIPT = `
 `;
 
 export default function WebViewScreen() {
+  const insets = useSafeAreaInsets();
   const [initialLoading, setInitialLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [locationPermission, requestLocationPermission] = Location.useForegroundPermissions();
@@ -239,7 +241,8 @@ export default function WebViewScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
       <WebView
         ref={webViewRef}
         source={{ uri: WEBSITE_URL }}
